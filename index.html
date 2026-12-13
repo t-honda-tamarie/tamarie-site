@@ -58,7 +58,7 @@
 </script>
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600;700;900&family=Noto+Serif+JP:wght@400;700;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600;700;900&family=Noto+Serif+JP:wght@400;700;900&family=Fraunces:ital,opsz,wght@1,9..144,600;1,9..144,900&display=swap" rel="stylesheet">
 <link rel="preload" as="image" href="hero.jpg" fetchpriority="high">
 <style>
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -130,9 +130,9 @@ header {
 .hero-overlay {
   position: absolute; inset: 0;
   background: linear-gradient(180deg,
-    hsl(20 60% 25% / 0.55) 0%,
-    hsl(18 70% 35% / 0.35) 50%,
-    hsl(20 60% 25% / 0.65) 100%);
+    hsl(24 22% 10% / 0.45) 0%,
+    hsl(24 22% 10% / 0.22) 45%,
+    hsl(24 22% 8% / 0.68) 100%);
 }
 .hero-content {
   position: relative; z-index: 2;
@@ -167,7 +167,7 @@ header {
   box-shadow: var(--shadow-cta); transition: all 0.2s;
   min-width: 260px; letter-spacing: 0.05em;
 }
-.btn-sunset:hover { background: var(--sunset-deep); transform: translateY(-2px); }
+.btn-sunset:hover { background: var(--sunset-deep); transform: translateY(-2px); box-shadow: 0 4px 12px hsl(18 78% 40% / 0.3), 0 20px 36px -14px hsl(18 78% 56% / 0.55); }
 .btn-forest {
   display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
   height: 56px; padding: 0 2rem; border-radius: 9999px;
@@ -176,12 +176,12 @@ header {
   box-shadow: 0 14px 30px -12px hsl(148 48% 23% / 0.45); transition: all 0.2s;
   min-width: 260px; letter-spacing: 0.05em;
 }
-.btn-forest:hover { background: var(--forest-deep); transform: translateY(-2px); }
+.btn-forest:hover { background: var(--forest-deep); transform: translateY(-2px); box-shadow: 0 4px 12px hsl(148 48% 15% / 0.3), 0 20px 36px -14px hsl(148 48% 23% / 0.55); }
 .hero-hours { font-size: 0.82rem; color: rgba(255,255,255,0.82); display: flex; align-items: center; justify-content: center; gap: 0.4rem; }
 
 /* SECTION BASE */
 .section { padding: 5rem 0; }
-.section-label { font-size: 0.72rem; letter-spacing: 0.3em; color: var(--sunset); font-weight: 600; margin-bottom: 0.75rem; text-align: center; }
+.section-label { font-family: 'Fraunces', serif; font-style: italic; font-size: 0.8rem; letter-spacing: 0.25em; color: var(--sunset); font-weight: 600; margin-bottom: 0.75rem; text-align: center; }
 .section-title {
   font-family: 'Noto Serif JP', serif;
   font-size: clamp(1.7rem, 5vw, 2.5rem);
@@ -258,19 +258,23 @@ header {
 @media(min-width:768px){ .testi-grid { grid-template-columns: repeat(3,1fr); } }
 .testi-card {
   position: relative; background: white; border-radius: 16px;
-  padding: 2rem; border: 1px solid var(--border);
-  box-shadow: var(--shadow-soft); transition: all 0.2s;
+  padding: 2.25rem 2rem 2rem; border: 1px solid var(--border);
+  box-shadow: var(--shadow-soft); transition: all 0.25s;
   display: flex; flex-direction: column;
 }
-.testi-card:hover { transform: translateY(-4px); }
+.testi-card:hover { transform: translateY(-4px); box-shadow: 0 4px 12px hsl(25 30% 15% / 0.1), 0 16px 32px -12px hsl(25 30% 15% / 0.22); }
 .testi-tag {
   position: absolute; top: -12px; left: 1.5rem;
   background: var(--forest); color: white;
   font-size: 0.68rem; font-weight: 600; letter-spacing: 0.15em;
   padding: 0.25rem 0.75rem; border-radius: 9999px;
 }
-.testi-quote { font-size: 1.6rem; color: hsl(18,78%,56%,0.7); margin-bottom: 1rem; line-height: 1; }
-.testi-text { font-size: 0.83rem; line-height: 1.9; color: var(--earth-dark); flex: 1; margin-bottom: 1.5rem; letter-spacing: 0.02em; }
+.testi-quote {
+  position: absolute; top: -0.75rem; left: 1.5rem;
+  font-family: 'Fraunces', serif; font-style: italic; font-size: 5.5rem; font-weight: 900;
+  color: var(--sunset); opacity: 0.35; line-height: 1; pointer-events: none;
+}
+.testi-text { font-size: 0.83rem; line-height: 1.9; color: var(--earth-dark); flex: 1; margin-bottom: 1.5rem; margin-top: 1.5rem; letter-spacing: 0.02em; position: relative; }
 .testi-divider { border: none; border-top: 1px solid var(--border); margin-bottom: 1rem; }
 .testi-name { font-weight: 700; color: var(--earth-dark); font-size: 0.9rem; letter-spacing: 0.04em; }
 .testi-meta { font-size: 0.72rem; color: var(--muted); margin-top: 0.25rem; letter-spacing: 0.05em; }
@@ -460,6 +464,7 @@ header {
   font-family: 'Noto Serif JP', serif;
   font-size: clamp(2rem, 8vw, 3rem); font-weight: 700;
   color: var(--sunset); line-height: 1; margin-bottom: 0.4rem;
+  font-variant-numeric: tabular-nums; letter-spacing: -0.02em;
 }
 .achiev-unit { font-size: 1rem; }
 .achiev-label { font-size: 0.78rem; color: rgba(255,255,255,0.75); line-height: 1.6; margin-top: 0.5rem; }
@@ -834,7 +839,7 @@ footer { background: var(--earth-dark); color: rgba(255,255,255,0.7); text-align
     <div class="testi-grid">
       <article class="testi-card">
         <span class="testi-tag">見守り</span>
-        <div class="testi-quote">"</div>
+        <div class="testi-quote">&ldquo;</div>
         <p class="testi-text">遠方（東京）に住んでいますが、LINEで定期的に写真付き報告をもらえるので安心です。実家がきちんと見守られていると感じられ、本当に助かっています。</p>
         <hr class="testi-divider">
         <div class="testi-name">K.S 様</div>
@@ -842,7 +847,7 @@ footer { background: var(--earth-dark); color: rgba(255,255,255,0.7); text-align
       </article>
       <article class="testi-card">
         <span class="testi-tag">買取</span>
-        <div class="testi-quote">"</div>
+        <div class="testi-quote">&ldquo;</div>
         <p class="testi-text">放置していた実家を買い取ってもらいました。手続きもスムーズで、難しい書類関係も丁寧に説明していただき、肩の荷が下りました。</p>
         <hr class="testi-divider">
         <div class="testi-name">T.M 様</div>
@@ -850,7 +855,7 @@ footer { background: var(--earth-dark); color: rgba(255,255,255,0.7); text-align
       </article>
       <article class="testi-card">
         <span class="testi-tag">活用</span>
-        <div class="testi-quote">"</div>
+        <div class="testi-quote">&ldquo;</div>
         <p class="testi-text">リノベーションして賃貸に出す提案をいただき、負動産が資産に変わりました！自分では思いつかなかった選択肢を示してくれて感謝しています。</p>
         <hr class="testi-divider">
         <div class="testi-name">Y.H 様</div>
