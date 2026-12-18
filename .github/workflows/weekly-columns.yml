@@ -1,13 +1,20 @@
 name: Weekly column generation
 
-# 毎週、空き家コラムを3本＋ヒーロー画像を自動生成し、レビュー用の Pull Request を作成する。
-# 自動マージはしない。公開前に必ず人が内容（法令・数値）と生成画像を目視レビューすること。
+# 毎週、空き家コラムを3本＋ヒーロー画像を自動生成し、PRを作成したうえでそのまま
+# mainに自動マージして本番(tamarie.jp)に反映する(SEO目的で毎週3本ペースを維持)。
+# 人間のレビューは挟まない。内容・画像の自動チェックのみで公開するため、
+# もし問題のある記事が公開された場合は、issueで報告の上、個別に修正・取り下げる。
 #
 # 必要な GitHub Secrets（Settings → Secrets and variables → Actions で登録）:
 #   ANTHROPIC_API_KEY  … Claude Code をヘッドレス実行するための Anthropic API キー
 #                        （console.anthropic.com で発行。従量課金。Claude のサブスクとは別枠）
 #   OPENAI_API_KEY     … gpt-image-1 で画像を生成するための OpenAI API キー
 #                        （gpt-image-1 は Organization Verification 済みの組織が必要）
+#
+# 注意: GitHubはリポジトリに60日間動きがないとスケジュール実行を自動的に無効化する。
+# 本ワークフロー自体が毎週mainにpushするため、通常は自己継続するはずだが、
+# 万一「Actions」タブで本ワークフローが disabled と表示された場合は
+# 手動で re-enable するか、workflow_dispatch で一度手動実行すること。
 
 on:
   schedule:
@@ -80,7 +87,75 @@ jobs:
             git status --porcelain
           fi
 
-      - name: Create pull request
+      - name: Normalize hero images (JPEG 1400x760)
+        if: steps.diff.outputs.changed == 'true'
+        run: |
+          pip install --quiet Pillow
+          python3 - <<'PYEOF'
+          import subprocess, re
+          from pathlib import Path
+          from PIL import Image
+
+          changed = subprocess.run(
+              ["git", "status", "--porcelain"], capture_output=True, text=True, check=True
+          ).stdout
+          new_images = [
+              line[3:] for line in changed.splitlines()
+              if line[:2] in ("??", "A ", "AM") and re.match(r"col\d+-.*\.jpe?g$", line[3:])
+          ]
+
+          TARGET_W, TARGET_H = 1400, 760
+
+          for path_str in new_images:
+              path = Path(path_str)
+              if not path.exists():
+                  continue
+              im = Image.open(path).convert("RGB")
+              sw, sh = im.size
+              target_ratio = TARGET_W / TARGET_H
+              src_ratio = sw / sh
+              if abs(src_ratio - target_ratio) > 0.01 or (sw, sh) != (TARGET_W, TARGET_H):
+                  if src_ratio > target_ratio:
+                      new_w = int(sh * target_ratio)
+                      x0 = (sw - new_w) // 2
+                      im = im.crop((x0, 0, x0 + new_w, sh))
+                  else:
+                      new_h = int(sw / target_ratio)
+                      y0 = (sh - new_h) // 2
+                      im = im.crop((0, y0, sw, y0 + new_h))
+                  im = im.resize((TARGET_W, TARGET_H), Image.LANCZOS)
+              im.save(path, "JPEG", quality=84, optimize=True)
+              print(f"normalized {path}: {im.size}, {path.stat().st_size} bytes")
+          PYEOF
+
+      - name: Verify hero images
+        if: steps.diff.outputs.changed == 'true'
+        run: |
+          fail=0
+          for f in $(git status --porcelain | awk '{print $2}' | grep -E '^col[0-9]+-.*\.jpe?g$'); do
+            info="$(file -b "$f")"
+            echo "$f: $info"
+            case "$info" in
+              JPEG*) ;;
+              *) echo "::error::$f is not a valid JPEG file ($info)"; fail=1 ;;
+            esac
+            dims="$(python3 -c "from PIL import Image; w,h=Image.open('$f').size; print(f'{w}x{h}')")"
+            if [ "$dims" != "1400x760" ]; then
+              echo "::error::$f has unexpected dimensions ($dims, expected 1400x760)"
+              fail=1
+            fi
+            size_kb=$(( $(stat -c%s "$f") / 1024 ))
+            if [ "$size_kb" -gt 600 ]; then
+              echo "::error::$f is ${size_kb}KB, larger than the 600KB budget for a column hero image"
+              fail=1
+            fi
+          done
+          if [ "$fail" = "1" ]; then
+            echo "::error::画像チェックに失敗しました。ワークフローを停止します(ブランチ・PRは作成しません)。"
+            exit 1
+          fi
+
+      - name: Create and merge pull request
         if: steps.diff.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -91,19 +166,13 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -b "$BRANCH"
           git add -A
-          git commit -m "週次コラム3本を自動生成 (${DATE})" -m "自動生成のため、公開前に必ず内容（法令・数値の正確性）と生成画像を目視レビューしてください。" -m "Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>"
+          git commit -m "週次コラム3本を自動生成 (${DATE})" -m "Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>"
           git push -u origin "$BRANCH"
           {
-            echo "kagoshima-akiya-column スキルによる週次自動生成です。**自動マージはしません。**"
+            echo "kagoshima-akiya-column スキルによる週次自動生成です。"
             echo
-            echo "## レビュー観点"
-            echo "- [ ] 3本のテーマ・見出し・結論が既存コラムと重複していない"
-            echo "- [ ] meta-description が120〜160字 / 主要キーワードがタイトル・見出し・keywords に入っている"
-            echo "- [ ] 保険の物件区分・費用の目安など、法令／数値の記述に誤りがない（「目安」注記の有無）"
-            echo "- [ ] 生成画像3枚を目視確認（実写風か・既存画像と画が被っていないか・不自然な描写がないか）"
-            echo "- [ ] blog.html のカードと sitemap.xml が更新され、カテゴリタグの表記が本文・一覧で一致している"
-            echo
-            echo "問題なければマージしてください。"
+            echo "画像フォーマット・サイズの自動チェックを通過したため、このPRは自動マージされます。"
+            echo "内容に問題が見つかった場合は、issueを立てて個別に修正してください。"
           } > pr-body.md
           gh pr create \
             --base main \
@@ -111,3 +180,4 @@ jobs:
             --title "週次コラム3本を自動生成 (${DATE})" \
             --body-file pr-body.md
           rm -f pr-body.md
+          gh pr merge "$BRANCH" --merge --delete-branch
