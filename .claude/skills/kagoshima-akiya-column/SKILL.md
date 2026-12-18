@@ -118,7 +118,13 @@ description: >
 - URLスラッグ: `column-{英語or ローマ字の短い識別子}`
   （例: column-fire-insurance, column-minpaku）既存と重複不可
 - 画像ファイル名: `col{連番}-{スラッグと同じ識別子}.jpg`
-- 3:2想定のヒーロー画像1枚のみ（本文中への挿入画像は現状使わない方針を踏襲）
+- ヒーロー画像1枚のみ（本文中への挿入画像は現状使わない方針を踏襲）。
+  **最終的な保存形式は必ず実JPEG・1400x760px**（既存のcol1〜col24と同一。
+  3:2ではない）。gpt-image-1は1400x760を直接生成できないため、生成後に
+  中央トリミング+リサイズして1400x760のJPEGに変換してから保存すること
+  （PNGのまま拡張子だけ.jpgにする、1536x1024のまま保存する、といった
+  未加工の保存は不可。過去に実際にこの不具合が発生し、3MB超のPNGが
+  "jpg"として公開されてしまったことがある）。
 
 ## 4. 画像生成（OpenAI API による自動生成・gpt-image-1）
 
@@ -161,11 +167,35 @@ curl -s https://api.openai.com/v1/images/generations \
     "prompt": "'"${PROMPT_TEXT}"'",
     "size": "1536x1024",
     "n": 1
-  }' | jq -r '.data[0].b64_json' | base64 --decode > "{格納先ディレクトリ}/col{N}-{slug}.jpg"
+  }' | jq -r '.data[0].b64_json' | base64 --decode > "{格納先ディレクトリ}/col{N}-{slug}.png.tmp"
+
+python3 -c "
+from PIL import Image
+TARGET_W, TARGET_H = 1400, 760
+im = Image.open('{格納先ディレクトリ}/col{N}-{slug}.png.tmp').convert('RGB')
+sw, sh = im.size
+target_ratio = TARGET_W / TARGET_H
+src_ratio = sw / sh
+if src_ratio > target_ratio:
+    new_w = int(sh * target_ratio); x0 = (sw - new_w) // 2
+    im = im.crop((x0, 0, x0 + new_w, sh))
+else:
+    new_h = int(sw / target_ratio); y0 = (sh - new_h) // 2
+    im = im.crop((0, y0, sw, y0 + new_h))
+im = im.resize((TARGET_W, TARGET_H), Image.LANCZOS)
+im.save('{格納先ディレクトリ}/col{N}-{slug}.jpg', 'JPEG', quality=84, optimize=True)
+"
+rm -f "{格納先ディレクトリ}/col{N}-{slug}.png.tmp"
 ```
 
-- `size: 1536x1024` は3:2の横長構図に一致する（既存記事のヒーロー画像の
-  アスペクト比を踏襲）
+- `size: 1536x1024`（gpt-image-1が直接出せる最大の横長サイズ）で生成し、
+  **必ず上記のように中央トリミング+リサイズで1400x760のJPEGに変換してから
+  保存する**。APIのレスポンスは実体がPNGであり拡張子だけ`.jpg`にすると
+  壊れたファイルとして公開されてしまうため、一時ファイル名を`.png.tmp`に
+  した上でPillowで変換する手順を省略しないこと
+- 保存後、`file col{N}-{slug}.jpg`で実際にJPEGになっているか、
+  `python3 -c "from PIL import Image; print(Image.open('col{N}-{slug}.jpg').size)"`
+  で1400x760になっているかを必ず自己確認してから次に進む
 - 生成した画像は、手順0-5で特定した既存画像の格納ディレクトリに直接保存する
   （手動ダウンロードのステップを挟まない）
 - gpt-image-1はOrganization Verificationが必要な場合がある。API呼び出しが
@@ -224,9 +254,20 @@ curl -s https://api.openai.com/v1/images/generations \
 ## 8. 週次実行に関する運用メモ
 
 このスキル自体はコンテンツ生成ロジックであり、スケジューリング機構は
-含まない。週1回・3本ずつ自動実行したい場合は、Claude Codeのヘッドレス
-実行（`claude -p "このスキルに従って今週分のコラム3本を作成して" `等）を
-cronやGitHub Actionsから呼び出す運用を別途組む。`OPENAI_API_KEY`は
-実行環境の環境変数・シークレットとして渡し、リポジトリには含めない。
-実行後は必ず人間によるレビュー（誤情報・法令に関する記述の確認、生成画像の
-目視チェック）を挟んでから公開すること。
+含まない。週1回・3本ずつの自動実行は `.github/workflows/weekly-columns.yml`
+(GitHub Actions、毎週月曜9:00 JST)が担当しており、`OPENAI_API_KEY` /
+`ANTHROPIC_API_KEY` はリポジトリのActions Secretsとして渡される
+（リポジトリ本体には含めない）。
+
+**このワークフローは人間のレビューを挟まず、PR作成後すぐに自動でmainへ
+マージしてtamarie.jpに反映する**（SEO目的で毎週3本ペースを維持するため）。
+そのため、本スキルの手順0〜7（重複チェック・画像フォーマット/サイズの
+自己確認・品質チェックリスト）を省略せずに必ず実行すること。ワークフロー側
+でも画像のJPEG/1400x760/ファイルサイズを機械的に再検証し、不合格なら
+PRを作らず失敗させる安全策を入れているが、内容面（法令・数値の正確性、
+テーマ重複）はこのスキルの自己チェックが唯一の砦になる。
+
+GitHubはリポジトリに60日間pushが無いとスケジュール実行を自動的に
+無効化する。本ワークフローは毎週mainにpushするため通常は自己継続するが、
+何らかの理由で長期間止まった場合はActionsタブで無効化されていないか
+確認し、必要なら手動で再有効化すること。
